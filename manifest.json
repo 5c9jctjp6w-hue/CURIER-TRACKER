@@ -1,7 +1,7 @@
 
 {
-  "name": "Courier Tracker 2.0",
-  "short_name": "Courier",
+  "name": "Package Count",
+  "short_name": "Package Count",
   "lang": "bg",
   "start_url": "./",
   "scope": "./",

@@ -2,7 +2,7 @@
   "use strict";
 
   // ==========================================
-  // COURIER TRACKER
+  // PACKAGE COUNT
   // IndexedDB + AES-GCM encryption + i18n
   // ==========================================
 
@@ -371,8 +371,8 @@
     $("langSettings").value = lang;
 
     const versionText = `${t("version")} ${APP_VERSION}`;
-    $("authVersion").textContent = `Courier Tracker · ${versionText}`;
-    $("appVersion").textContent = `Courier Tracker · ${versionText}`;
+    $("authVersion").textContent = `Package Count · ${versionText}`;
+    $("appVersion").textContent = `Package Count · ${versionText}`;
 
     // Динамично съдържание
     $("authMessage").textContent = "";
@@ -1300,7 +1300,7 @@
     const total = round2(sum(data, "total"));
 
     $("printArea").innerHTML = `
-      <h1>Courier Tracker</h1>
+      <h1>Package Count</h1>
       <p>${escapeHTML(t("printTour", activeTour))}</p>
       <table>
         <thead>

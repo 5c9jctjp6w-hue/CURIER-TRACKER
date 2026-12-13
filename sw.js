@@ -1,5 +1,5 @@
 
-const CACHE = "courier-tracker-v2";
+const CACHE = "package-count-v3";
 
 const FILES = [
   "./",

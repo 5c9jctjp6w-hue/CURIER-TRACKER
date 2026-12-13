@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Courier Tracker">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Courier Tracker 3.0</title>
+<title>Courier Tracker</title>
 
 <style>
 :root{
@@ -38,7 +38,7 @@ body{
  min-height:100vh;
  min-height:100dvh;
 }
-button,input{font:inherit}
+button,input,select{font:inherit}
 main{max-width:620px;margin:auto}
 #authScreen{
  min-height:90vh;
@@ -47,15 +47,21 @@ main{max-width:620px;margin:auto}
  align-items:center;
  justify-content:center;
 }
+.auth-wrap{width:100%;max-width:430px}
 .auth-card{
  width:100%;
- max-width:430px;
  background:linear-gradient(145deg,#15385f,#0b203b);
  border:1px solid #28547d;
  border-radius:25px;
  padding:25px 21px;
  box-shadow:0 20px 60px #0007;
 }
+.lang-row{
+ display:flex;align-items:center;justify-content:flex-end;gap:8px;
+ margin:-6px 0 14px;
+}
+.lang-row label{margin:0;font-size:12px}
+.lang-row select{width:auto;padding:8px 10px;font-size:14px;border-radius:10px}
 .brand{text-align:center;margin-bottom:25px}
 .brand-icon{
  width:76px;height:76px;
@@ -75,13 +81,13 @@ main{max-width:620px;margin:auto}
 }
 .auth-tab.active{color:white;background:#087bea;border-color:#087bea}
 label{display:block;font-size:13px;color:var(--muted);margin:13px 0 6px}
-input{
+input,select{
  width:100%;padding:14px;
  border-radius:12px;border:1px solid var(--line);
  background:#081a31;color:white;font-size:16px;
  outline:none;
 }
-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px #00c9dc22}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 2px #00c9dc22}
 button{
  border:0;border-radius:12px;padding:13px 14px;
  font-weight:700;font-size:14px;color:white;
@@ -96,6 +102,10 @@ button:active{transform:scale(.99)}
 .auth-message{min-height:20px;margin-top:12px;color:var(--red);font-size:13px;line-height:1.4}
 .auth-note{font-size:11px;color:var(--muted);text-align:center;line-height:1.5;margin-top:18px}
 .auth-warn{font-size:12px;color:#ffd38a;line-height:1.5;margin:14px 0 0}
+.auth-version{
+ text-align:center;font-size:12px;color:var(--muted);
+ margin:16px 0 0;letter-spacing:.3px;
+}
 .top{display:flex;justify-content:space-between;align-items:center;padding:20px 2px}
 .eyebrow{font-size:10px;letter-spacing:1.5px;color:var(--muted)}
 h1{font-size:25px;margin:5px 0}
@@ -174,57 +184,65 @@ button.danger{color:#ffb4b4}
 
 <!-- ВХОД / РЕГИСТРАЦИЯ -->
 <section id="authScreen">
- <div class="auth-card">
-  <div class="brand">
-   <div class="brand-icon">🚚</div>
-   <h1>Courier Tracker</h1>
-   <p>ТВОЯТА КУРИЕРСКА СТАТИСТИКА</p>
+ <div class="auth-wrap">
+  <div class="auth-card">
+
+   <div class="lang-row">
+    <label for="langAuth" data-i18n="language">Език</label>
+    <select id="langAuth" class="lang-select">
+     <option value="bg">Български</option>
+     <option value="en">English</option>
+     <option value="de">Deutsch</option>
+    </select>
+   </div>
+
+   <div class="brand">
+    <div class="brand-icon">🚚</div>
+    <h1>Courier Tracker</h1>
+    <p data-i18n="appSubtitle">ТВОЯТА КУРИЕРСКА СТАТИСТИКА</p>
+   </div>
+
+   <div class="auth-tabs">
+    <button class="auth-tab active" id="loginTab" type="button" data-i18n="tabLogin">Вход</button>
+    <button class="auth-tab" id="registerTab" type="button" data-i18n="tabRegister">Регистрация</button>
+   </div>
+
+   <form id="loginForm">
+    <label for="loginTour" data-i18n="tourNumber">Тур номер</label>
+    <input id="loginTour" type="text" inputmode="numeric"
+     autocomplete="username" data-i18n-placeholder="tourPlaceholderLogin" required>
+
+    <label for="loginPassword" data-i18n="password">Парола</label>
+    <input id="loginPassword" type="password"
+     autocomplete="current-password" data-i18n-placeholder="passwordPlaceholder" required>
+
+    <button class="primary" type="submit" data-i18n="loginBtn">ВЛЕЗ В ПРОФИЛА</button>
+   </form>
+
+   <form id="registerForm" hidden>
+    <label for="registerTour" data-i18n="tourNumber">Тур номер</label>
+    <input id="registerTour" type="text" inputmode="numeric"
+     autocomplete="username" data-i18n-placeholder="tourExample" required>
+
+    <label for="registerPassword" data-i18n="createPassword">Създай парола</label>
+    <input id="registerPassword" type="password"
+     autocomplete="new-password" data-i18n-placeholder="minPlaceholder" required>
+
+    <label for="registerConfirm" data-i18n="repeatPassword">Повтори паролата</label>
+    <input id="registerConfirm" type="password"
+     autocomplete="new-password" data-i18n-placeholder="repeatPassword" required>
+
+    <p class="auth-warn" data-i18n="forgotWarn"></p>
+
+    <button class="primary" type="submit" data-i18n="registerBtn">СЪЗДАЙ ПРОФИЛ</button>
+   </form>
+
+   <div class="auth-message" id="authMessage" aria-live="polite"></div>
+
+   <p class="auth-note" data-i18n="authNote"></p>
   </div>
 
-  <div class="auth-tabs">
-   <button class="auth-tab active" id="loginTab" type="button">Вход</button>
-   <button class="auth-tab" id="registerTab" type="button">Регистрация</button>
-  </div>
-
-  <form id="loginForm">
-   <label for="loginTour">Тур номер</label>
-   <input id="loginTour" type="text" inputmode="numeric"
-    autocomplete="username" placeholder="Въведи своя тур номер" required>
-
-   <label for="loginPassword">Парола</label>
-   <input id="loginPassword" type="password"
-    autocomplete="current-password" placeholder="Въведи паролата" required>
-
-   <button class="primary" type="submit">ВЛЕЗ В ПРОФИЛА</button>
-  </form>
-
-  <form id="registerForm" hidden>
-   <label for="registerTour">Тур номер</label>
-   <input id="registerTour" type="text" inputmode="numeric"
-    autocomplete="username" placeholder="Например 242" required>
-
-   <label for="registerPassword">Създай парола</label>
-   <input id="registerPassword" type="password"
-    autocomplete="new-password" placeholder="Минимум 8 символа" required>
-
-   <label for="registerConfirm">Повтори паролата</label>
-   <input id="registerConfirm" type="password"
-    autocomplete="new-password" placeholder="Повтори паролата" required>
-
-   <p class="auth-warn">
-    ⚠️ Данните са криптирани с паролата ти. Ако я забравиш, не могат да бъдат
-    възстановени.
-   </p>
-
-   <button class="primary" type="submit">СЪЗДАЙ ПРОФИЛ</button>
-  </form>
-
-  <div class="auth-message" id="authMessage" aria-live="polite"></div>
-
-  <p class="auth-note">
-   Личните отчети се съхраняват криптирани на устройството.
-   Запази резервно копие, за да не загубиш данните си.
-  </p>
+  <p class="auth-version" id="authVersion"></p>
  </div>
 </section>
 
@@ -233,7 +251,7 @@ button.danger{color:#ffb4b4}
 
 <header class="top">
  <div>
-  <div class="eyebrow">ТВОЯТА КУРИЕРСКА СТАТИСТИКА</div>
+  <div class="eyebrow" data-i18n="appSubtitle">ТВОЯТА КУРИЕРСКА СТАТИСТИКА</div>
   <h1>Courier Tracker</h1>
  </div>
  <div class="logo">📦</div>
@@ -241,58 +259,58 @@ button.danger{color:#ffb4b4}
 
 <div class="profile">
  <div>
-  <small>Активен профил</small>
-  <div><strong id="activeTour">Тур № —</strong></div>
+  <small data-i18n="activeProfile">Активен профил</small>
+  <div><strong id="activeTour">—</strong></div>
  </div>
- <button class="logout" id="logout" type="button">Изход</button>
+ <button class="logout" id="logout" type="button" data-i18n="logout">Изход</button>
 </div>
 
 <section class="card">
- <div class="muted" id="monthHeading">Този месец</div>
+ <div class="muted" id="monthHeading"></div>
  <div class="big" id="monthTotal">0,00 €</div>
  <div class="grid">
-  <div class="stat"><b id="monthPackages">0</b><span>Пакета този месец</span></div>
-  <div class="stat"><b id="monthDays">0</b><span>Работни дни</span></div>
+  <div class="stat"><b id="monthPackages">0</b><span data-i18n="packagesThisMonth">Пакета този месец</span></div>
+  <div class="stat"><b id="monthDays">0</b><span data-i18n="workDays">Работни дни</span></div>
  </div>
 </section>
 
 <section class="card">
- <strong>＋ Добави дневен отчет</strong>
- <label for="date">Дата</label>
+ <strong data-i18n="addReport">＋ Добави дневен отчет</strong>
+ <label for="date" data-i18n="date">Дата</label>
  <input id="date" type="date">
 
- <label for="packages">Брой доставени пакети</label>
+ <label for="packages" data-i18n="packagesDelivered">Брой доставени пакети</label>
  <input id="packages" type="number" min="0" step="1"
-  inputmode="numeric" placeholder="Например: 85">
+  inputmode="numeric" data-i18n-placeholder="packagesExample">
 
  <div class="row">
   <div>
-   <label for="price">Цена на пакет (€)</label>
+   <label for="price" data-i18n="pricePerPackage">Цена на пакет (€)</label>
    <input id="price" type="number" min="0" step="0.01"
     inputmode="decimal" value="0.60">
   </div>
   <div>
-   <span class="lbl">Дневен приход</span>
+   <span class="lbl" data-i18n="dailyIncome">Дневен приход</span>
    <div class="calc" id="dailyTotal">0,00 €</div>
   </div>
  </div>
 
- <button class="primary" id="save" type="button">Запази дневния отчет</button>
+ <button class="primary" id="save" type="button" data-i18n="saveReport">Запази дневния отчет</button>
  <div class="msg" id="message" aria-live="polite"></div>
 </section>
 
 <nav class="tabs">
- <button class="tab active" data-view="history" type="button">История</button>
- <button class="tab" data-view="week" type="button">Седмица</button>
- <button class="tab" data-view="month" type="button">Месец</button>
- <button class="tab" data-view="settings" type="button">Настройки</button>
+ <button class="tab active" data-view="history" type="button" data-i18n="tabHistory">История</button>
+ <button class="tab" data-view="week" type="button" data-i18n="tabWeek">Седмица</button>
+ <button class="tab" data-view="month" type="button" data-i18n="tabMonth">Месец</button>
+ <button class="tab" data-view="settings" type="button" data-i18n="tabSettings">Настройки</button>
 </nav>
 
 <section class="view active" id="history">
  <div class="card">
   <div style="display:flex;justify-content:space-between">
-   <b>История по дати</b>
-   <span class="muted" id="recordCount">0 записа</span>
+   <b data-i18n="historyByDate">История по дати</b>
+   <span class="muted" id="recordCount"></span>
   </div>
   <div id="records"></div>
  </div>
@@ -300,7 +318,7 @@ button.danger{color:#ffb4b4}
 
 <section class="view" id="week">
  <div class="card">
-  <b>Текуща седмица</b>
+  <b data-i18n="currentWeek">Текуща седмица</b>
   <div class="big" id="weekTotal">0,00 €</div>
   <div class="muted" id="weekMeta"></div>
   <div id="weekRows"></div>
@@ -309,8 +327,8 @@ button.danger{color:#ffb4b4}
 
 <section class="view" id="month">
  <div class="card">
-  <b>Месечна статистика</b>
-  <label for="monthPicker">Избери месец</label>
+  <b data-i18n="monthlyStats">Месечна статистика</b>
+  <label for="monthPicker" data-i18n="chooseMonth">Избери месец</label>
   <input id="monthPicker" type="month">
   <div class="big" id="chosenTotal">0,00 €</div>
   <div class="muted" id="chosenMeta"></div>
@@ -320,34 +338,40 @@ button.danger{color:#ffb4b4}
 
 <section class="view" id="settings">
  <div class="card">
-  <b>Стандартна цена</b>
-  <label for="defaultPrice">Цена на пакет (€)</label>
-  <input id="defaultPrice" type="number" min="0" step="0.01"
-   inputmode="decimal" value="0.60">
-  <button class="primary" id="savePrice" type="button">Запази стандартната цена</button>
+  <b data-i18n="language">Език</b>
+  <label for="langSettings" data-i18n="chooseLanguage">Език на приложението</label>
+  <select id="langSettings" class="lang-select">
+   <option value="bg">Български</option>
+   <option value="en">English</option>
+   <option value="de">Deutsch</option>
+  </select>
  </div>
 
  <div class="card">
-  <b>Експорт и архив</b>
-  <p class="hint">CSV файлът се отваря в Excel. PDF се създава чрез менюто за печат.
-   JSON архивът <b>не е криптиран</b> — пази го на сигурно място.</p>
-  <button id="csv" class="full" type="button">↓ Експорт за Excel (CSV)</button>
-  <button id="pdf" class="full" type="button">↓ Създай PDF / Печат</button>
-  <button id="backup" class="full" type="button">↓ Архив на данните (JSON)</button>
-  <label for="restore">Възстанови архив (JSON)</label>
+  <b data-i18n="standardPrice">Стандартна цена</b>
+  <label for="defaultPrice" data-i18n="pricePerPackage">Цена на пакет (€)</label>
+  <input id="defaultPrice" type="number" min="0" step="0.01"
+   inputmode="decimal" value="0.60">
+  <button class="primary" id="savePrice" type="button" data-i18n="saveStdPrice">Запази стандартната цена</button>
+ </div>
+
+ <div class="card">
+  <b data-i18n="exportArchive">Експорт и архив</b>
+  <p class="hint" data-i18n="exportHint"></p>
+  <button id="csv" class="full" type="button" data-i18n="csvBtn">↓ Експорт за Excel (CSV)</button>
+  <button id="pdf" class="full" type="button" data-i18n="pdfBtn">↓ Създай PDF / Печат</button>
+  <button id="backup" class="full" type="button" data-i18n="backupBtn">↓ Архив на данните (JSON)</button>
+  <label for="restore" data-i18n="restoreLabel">Възстанови архив (JSON)</label>
   <input id="restore" type="file" accept=".json,application/json">
  </div>
 
  <div class="card">
-  <b>Данни на устройството</b>
-  <p class="hint">Отчетите се пазят криптирани в браузъра на това устройство.
-   Прави периодични резервни копия. Забравена парола = загубени данни.</p>
+  <b data-i18n="deviceData">Данни на устройството</b>
+  <p class="hint" data-i18n="deviceHint"></p>
  </div>
 </section>
 
-<p class="hint" style="text-align:center;margin:20px 4px">
- Courier Tracker · Версия 3.0
-</p>
+<p class="hint" id="appVersion" style="text-align:center;margin:20px 4px"></p>
 
 </main>
 

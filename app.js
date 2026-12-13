@@ -3,16 +3,18 @@
 'use strict';
 
 const $=id=>document.getElementById(id);
-const LEGACY_KEY='ct_records_v1';
-const LEGACY_PRICE='ct_price_v1';
-const PROFILE_PREFIX='ct_profile_v2_';
-const PBKDF2_ITERATIONS=310000;
+const DB_NAME='CourierTrackerDB';
+const DB_VERSION=1;
+const STORE='profiles';
+const ITERATIONS=310000;
 
+let db=null;
 let data=[];
 let standard=0.60;
 let editing=null;
 let activeTour=null;
 let cryptoKey=null;
+let activeSalt=null;
 let busy=false;
 
 const encoder=new TextEncoder();
@@ -43,8 +45,54 @@ const base64ToBytes=s=>{
  return Uint8Array.from(raw,c=>c.charCodeAt(0));
 };
 
-function profileKey(tour){
- return PROFILE_PREFIX+tour;
+function openDatabase(){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open(DB_NAME,DB_VERSION);
+
+  request.onupgradeneeded=()=>{
+   const database=request.result;
+   if(!database.objectStoreNames.contains(STORE)){
+    database.createObjectStore(STORE,{keyPath:'tour'});
+   }
+  };
+
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(new Error('Базата данни е блокирана. Затвори другите отворени прозорци на приложението.'));
+ });
+}
+
+function dbGet(tour){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readonly');
+  const request=tx.objectStore(STORE).get(tour);
+  request.onsuccess=()=>resolve(request.result||null);
+  request.onerror=()=>reject(request.error);
+ });
+}
+
+function dbPut(profile){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite');
+  tx.objectStore(STORE).put(profile);
+  tx.oncomplete=()=>resolve();
+  tx.onerror=()=>reject(tx.error);
+  tx.onabort=()=>reject(tx.error||new Error('Записът беше прекъснат.'));
+ });
+}
+
+function dbAdd(profile){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite');
+  const request=tx.objectStore(STORE).add(profile);
+  tx.oncomplete=()=>resolve();
+  tx.onerror=()=>reject(
+   request.error||tx.error||new Error('Този профил вече съществува.')
+  );
+  tx.onabort=()=>reject(
+   request.error||tx.error||new Error('Регистрацията беше прекъсната.')
+  );
+ });
 }
 
 function validTour(value){
@@ -86,28 +134,29 @@ async function deriveKey(password,salt){
  const material=await crypto.subtle.importKey(
   'raw',encoder.encode(password),'PBKDF2',false,['deriveKey']
  );
+
  return crypto.subtle.deriveKey({
   name:'PBKDF2',
   salt,
-  iterations:PBKDF2_ITERATIONS,
+  iterations:ITERATIONS,
   hash:'SHA-256'
  },material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 
-async function encryptProfile(key,obj){
+async function encryptData(key,obj){
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const plaintext=encoder.encode(JSON.stringify(obj));
  const encrypted=await crypto.subtle.encrypt(
   {name:'AES-GCM',iv},key,plaintext
  );
+
  return {
-  version:2,
   iv:bytesToBase64(iv),
   ciphertext:bytesToBase64(encrypted)
  };
 }
 
-async function decryptProfile(key,record){
+async function decryptData(key,record){
  const decrypted=await crypto.subtle.decrypt(
   {name:'AES-GCM',iv:base64ToBytes(record.iv)},
   key,
@@ -117,92 +166,90 @@ async function decryptProfile(key,record){
 }
 
 async function saveProfile(){
- if(!activeTour||!cryptoKey)return;
- const encrypted=await encryptProfile(cryptoKey,{
+ if(!activeTour||!cryptoKey||!activeSalt){
+  throw new Error('Няма активен профил.');
+ }
+
+ const encrypted=await encryptData(cryptoKey,{
   records:data,
   standardPrice:standard
  });
- localStorage.setItem(profileKey(activeTour),JSON.stringify(encrypted));
+
+ // Запазваме salt при всяко обновяване.
+ const profile={
+  tour:activeTour,
+  version:3,
+  salt:bytesToBase64(activeSalt),
+  iv:encrypted.iv,
+  ciphertext:encrypted.ciphertext,
+  updatedAt:new Date().toISOString()
+ };
+
+ await dbPut(profile);
 }
 
 async function register(tour,password){
- if(!crypto.subtle){
-  throw new Error('Този браузър не поддържа необходимото криптиране.');
+ if(!crypto.subtle||!crypto.getRandomValues){
+  throw new Error('Браузърът не поддържа необходимото криптиране.');
  }
 
- const keyName=profileKey(tour);
- if(localStorage.getItem(keyName)){
-  throw new Error('Този тур номер вече има профил на това устройство. Използвай Вход.');
+ const existing=await dbGet(tour);
+ if(existing){
+  throw new Error('Този тур номер вече има профил. Използвай Вход.');
  }
 
  const salt=crypto.getRandomValues(new Uint8Array(16));
  const key=await deriveKey(password,salt);
 
- let initialData=[];
- let initialPrice=0.60;
-
- // Прехвърляне на старите отчети към първия профил.
- const legacy=localStorage.getItem(LEGACY_KEY);
- if(legacy){
-  try{
-   const parsed=JSON.parse(legacy);
-   if(Array.isArray(parsed))initialData=parsed;
-  }catch(e){}
- }
- const oldPrice=Number(localStorage.getItem(LEGACY_PRICE));
- if(Number.isFinite(oldPrice)&&oldPrice>=0)initialPrice=oldPrice;
-
- const encrypted=await encryptProfile(key,{
-  records:initialData,
-  standardPrice:initialPrice
- });
-
  const profile={
-  version:2,
+  tour,
+  version:3,
   salt:bytesToBase64(salt),
-  iv:encrypted.iv,
-  ciphertext:encrypted.ciphertext
+  ...(await encryptData(key,{
+   records:[],
+   standardPrice:0.60
+  })),
+  updatedAt:new Date().toISOString()
  };
 
- // Профилът се записва едва след успешно криптиране.
- localStorage.setItem(keyName,JSON.stringify(profile));
-
- if(legacy){
-  localStorage.removeItem(LEGACY_KEY);
-  localStorage.removeItem(LEGACY_PRICE);
- }
+ await dbAdd(profile);
 
  activeTour=tour;
  cryptoKey=key;
- data=initialData;
- standard=initialPrice;
+ activeSalt=salt;
+ data=[];
+ standard=0.60;
+
  showApp();
 }
 
 async function login(tour,password){
  if(!crypto.subtle){
-  throw new Error('Този браузър не поддържа необходимото криптиране.');
+  throw new Error('Браузърът не поддържа необходимото криптиране.');
  }
 
- const raw=localStorage.getItem(profileKey(tour));
- if(!raw)throw new Error('Няма профил с този тур номер на това устройство.');
+ const profile=await dbGet(tour);
 
- const profile=JSON.parse(raw);
- if(profile.version!==2||!profile.salt||!profile.iv||!profile.ciphertext){
-  throw new Error('Профилът е невалиден.');
+ if(!profile){
+  throw new Error('Няма профил с този тур номер в локалната база на това приложение.');
  }
 
- const key=await deriveKey(password,base64ToBytes(profile.salt));
+ if(profile.version!==3||!profile.salt||!profile.iv||!profile.ciphertext){
+  throw new Error('Профилът е невалиден. Не създавай нов профил със същия номер, преди да проверим базата.');
+ }
+
+ const salt=base64ToBytes(profile.salt);
+ const key=await deriveKey(password,salt);
 
  let result;
  try{
-  result=await decryptProfile(key,profile);
+  result=await decryptData(key,profile);
  }catch(e){
   throw new Error('Грешен тур номер или парола.');
  }
 
  if(!result||!Array.isArray(result.records)){
-  throw new Error('Данните в профила са невалидни.');
+  throw new Error('Записаните данни са невалидни.');
  }
 
  data=result.records;
@@ -211,12 +258,15 @@ async function login(tour,password){
 
  activeTour=tour;
  cryptoKey=key;
+ activeSalt=salt;
+
  showApp();
 }
 
 function logout(){
  activeTour=null;
  cryptoKey=null;
+ activeSalt=null;
  data=[];
  standard=0.60;
  editing=null;
@@ -240,10 +290,12 @@ $('registerForm').onsubmit=async e=>{
   showMessage('Тур номерът трябва да съдържа до 30 букви, цифри, тирета или долни черти.');
   return;
  }
+
  if(password.length<8){
   showMessage('Паролата трябва да съдържа поне 8 символа.');
   return;
  }
+
  if(password!==confirmPassword){
   showMessage('Паролите не съвпадат.');
   return;
@@ -270,6 +322,7 @@ $('loginForm').onsubmit=async e=>{
   showMessage('Въведи валиден тур номер.');
   return;
  }
+
  if(!password){
   showMessage('Въведи паролата.');
   return;
@@ -368,6 +421,8 @@ $('save').onclick=async()=>{
  }
 
  const oldEditing=editing;
+ const previous=[...data];
+
  if(oldEditing){
   data=data.map(r=>r.id===oldEditing?{...r,date,packages:n,price:p}:r);
   editing=null;
@@ -383,10 +438,11 @@ $('save').onclick=async()=>{
   await saveProfile();
   stats();
   $('packages').value='';
-  $('message').textContent='Отчетът е запазен.';
+  $('message').textContent='Отчетът е записан успешно.';
   calc();
  }catch(e){
-  $('message').textContent='Грешка при записването. Направи архив.';
+  data=previous;
+  $('message').textContent='Записът не беше потвърден от базата. Данните в екрана са възстановени.';
  }
 };
 
@@ -407,9 +463,16 @@ $('records').onclick=async e=>{
   calc();
   window.scrollTo({top:0,behavior:'smooth'});
  }else if(confirm('Да изтрия ли този отчет?')){
+  const previous=[...data];
   data=data.filter(x=>x.id!==r.id);
-  await saveProfile();
-  stats();
+  try{
+   await saveProfile();
+   stats();
+  }catch(err){
+   data=previous;
+   stats();
+   alert('Не успях да запиша изтриването.');
+  }
  }
 };
 
@@ -432,11 +495,19 @@ $('savePrice').onclick=async()=>{
   alert('Въведи валидна цена.');
   return;
  }
+
+ const previous=standard;
  standard=p;
  $('price').value=p.toFixed(2);
- await saveProfile();
- calc();
- alert('Стандартната цена е запазена.');
+
+ try{
+  await saveProfile();
+  calc();
+  alert('Стандартната цена е запазена.');
+ }catch(e){
+  standard=previous;
+  alert('Не успях да запиша цената.');
+ }
 };
 
 function download(name,blob){
@@ -456,6 +527,7 @@ $('csv').onclick=()=>{
    (r.packages*r.price).toFixed(2)
   ])
  ];
+
  download('Courier-Tracker-'+activeTour+'.csv',
   new Blob(['\ufeff'+lines.map(row=>
    row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')
@@ -466,7 +538,7 @@ $('csv').onclick=()=>{
 $('backup').onclick=()=>{
  download('Courier-Tracker-'+activeTour+'-backup.json',
   new Blob([JSON.stringify({
-   version:2,
+   version:3,
    tour:activeTour,
    standardPrice:standard,
    records:data
@@ -480,20 +552,37 @@ $('restore').onchange=async e=>{
 
  try{
   const obj=JSON.parse(await f.text());
-  if(!Array.isArray(obj.records)||
-   !confirm('Възстановяването ще замени текущите записи. Продължаваме ли?'))return;
+
+  if(!Array.isArray(obj.records)){
+   throw new Error('Невалиден архив.');
+  }
+
+  if(obj.tour&&obj.tour!==activeTour){
+   throw new Error('Този архив е за друг тур номер.');
+  }
+
+  if(!confirm('Възстановяването ще замени текущите записи. Продължаваме ли?'))return;
+
+  const previous=[...data];
+  const oldPrice=standard;
 
   data=obj.records;
-  standard=Number(obj.standardPrice||0.60);
+  standard=Number(obj.standardPrice);
   if(!Number.isFinite(standard)||standard<0)standard=0.60;
 
-  $('defaultPrice').value=standard;
-  $('price').value=standard;
-  await saveProfile();
-  stats();
-  alert('Архивът е възстановен.');
+  try{
+   await saveProfile();
+   $('defaultPrice').value=standard;
+   $('price').value=standard;
+   stats();
+   alert('Архивът е възстановен.');
+  }catch(err){
+   data=previous;
+   standard=oldPrice;
+   throw err;
+  }
  }catch(err){
-  alert('Файлът не е валиден архив на Courier Tracker.');
+  alert(err.message||'Файлът не е валиден архив на Courier Tracker.');
  }
  e.target.value='';
 };
@@ -535,7 +624,18 @@ if('serviceWorker'in navigator){
  });
 }
 
-// Винаги започва заключено. Не се пази активна сесия след презареждане.
-showAuth('login');
+// Отваряме локалната база преди да разрешим вход или регистрация.
+$('loginForm').querySelectorAll('input,button').forEach(x=>x.disabled=true);
+$('registerForm').querySelectorAll('input,button').forEach(x=>x.disabled=true);
+showMessage('Зареждане на локалната база...',false);
+
+openDatabase().then(database=>{
+ db=database;
+ $('loginForm').querySelectorAll('input,button').forEach(x=>x.disabled=false);
+ $('registerForm').querySelectorAll('input,button').forEach(x=>x.disabled=false);
+ showAuth('login');
+}).catch(error=>{
+ showMessage('Не успях да отворя локалната база: '+(error.message||'неизвестна грешка'));
+});
 
 })();

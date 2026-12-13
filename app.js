@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -11,11 +10,13 @@
   const DB_VERSION = 1;
   const STORE_NAME = "profiles";
   const PBKDF2_ITERATIONS = 310000;
+  const MIN_PASSWORD = 8;
+  const DEFAULT_PRICE = 0.60;
 
   const $ = id => document.getElementById(id);
 
   let data = [];
-  let standard = 0.60;
+  let standard = DEFAULT_PRICE;
   let activeTour = null;
   let cryptoKey = null;
   let profileSalt = null;
@@ -23,6 +24,82 @@
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
+
+  // ==========================================
+  // HELPERS
+  // ==========================================
+
+  const round2 = v => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+
+  // Приема "0,60" и "0.60"; връща NaN при невалидна стойност.
+  function parseNum(value) {
+    const text = String(value ?? "").trim().replace(",", ".");
+    if (text === "") return NaN;
+    return Number(text);
+  }
+
+  function money(value) {
+    return new Intl.NumberFormat("de-DE", {
+      style: "currency",
+      currency: "EUR"
+    }).format(Number(value) || 0);
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    })[char]);
+  }
+
+  function localDate(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  function newId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    return Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+
+  // Проверява и нормализира един запис. Връща null, ако е невалиден.
+  function normalizeRecord(raw) {
+    if (!raw || typeof raw !== "object") return null;
+
+    const date = String(raw.date ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+
+    const packages = Number(raw.packages);
+    const price = Number(raw.price);
+
+    if (!Number.isFinite(packages) || packages < 0) return null;
+    if (!Number.isFinite(price) || price < 0) return null;
+
+    return {
+      id: raw.id != null ? String(raw.id) : newId(),
+      date,
+      packages: Math.round(packages),
+      price,
+      total: round2(Math.round(packages) * price)
+    };
+  }
+
+  // Нормализира списък; при дублирани дати остава последният.
+  function normalizeRecords(list) {
+    const byDate = new Map();
+
+    (Array.isArray(list) ? list : []).forEach(raw => {
+      const record = normalizeRecord(raw);
+      if (record) byDate.set(record.date, record);
+    });
+
+    return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }
 
   // ==========================================
   // INDEXED DB
@@ -41,9 +118,7 @@
         const db = request.result;
 
         if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME, {
-            keyPath: "tour"
-          });
+          db.createObjectStore(STORE_NAME, { keyPath: "tour" });
         }
       };
 
@@ -138,10 +213,7 @@
         hash: "SHA-256"
       },
       material,
-      {
-        name: "AES-GCM",
-        length: 256
-      },
+      { name: "AES-GCM", length: 256 },
       false,
       ["encrypt", "decrypt"]
     );
@@ -151,10 +223,7 @@
     const iv = randomBytes(12);
 
     const encrypted = await crypto.subtle.encrypt(
-      {
-        name: "AES-GCM",
-        iv
-      },
+      { name: "AES-GCM", iv },
       key,
       encoder.encode(JSON.stringify(payload))
     );
@@ -167,10 +236,7 @@
 
   async function decryptPayload(key, profile) {
     const decrypted = await crypto.subtle.decrypt(
-      {
-        name: "AES-GCM",
-        iv: base64ToBytes(profile.iv)
-      },
+      { name: "AES-GCM", iv: base64ToBytes(profile.iv) },
       key,
       base64ToBytes(profile.ciphertext)
     );
@@ -179,7 +245,7 @@
   }
 
   // ==========================================
-  // PROFILE SAVE / LOAD
+  // PROFILE SAVE
   // ==========================================
 
   async function saveProfile() {
@@ -192,7 +258,6 @@
       standardPrice: standard
     });
 
-    // ВАЖНО: salt се запазва при всеки запис.
     await dbPut({
       tour: activeTour,
       version: 3,
@@ -223,28 +288,43 @@
   function showApp() {
     $("authScreen").hidden = true;
     $("appShell").hidden = false;
+    $("authMessage").textContent = "";
 
-    $("activeTour").textContent = activeTour;
+    $("activeTour").textContent = `Тур № ${activeTour}`;
+    $("defaultPrice").value = standard.toFixed(2);
+    $("price").value = standard.toFixed(2);
+    $("date").value = localDate();
+    $("monthPicker").value = localDate().slice(0, 7);
+    $("message").textContent = "";
 
-    if ($("defaultPrice")) {
-      $("defaultPrice").value = standard.toFixed(2);
-    }
-
-    if ($("date") && !$("date").value) {
-      $("date").value = localDate();
-    }
-
+    selectTab("history");
     stats();
     renderRecords();
     calculate();
+
+    // Моли браузъра да не изтрива данните при липса на място/неизползване.
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
   }
 
-  function localDate(date = new Date()) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
+  function clearScreenData() {
+    ["records", "weekRows", "monthRows"].forEach(id => {
+      $(id).innerHTML = "";
+    });
 
-    return `${year}-${month}-${day}`;
+    $("monthTotal").textContent = money(0);
+    $("monthPackages").textContent = "0";
+    $("monthDays").textContent = "0";
+    $("weekTotal").textContent = money(0);
+    $("weekMeta").textContent = "";
+    $("chosenTotal").textContent = money(0);
+    $("chosenMeta").textContent = "";
+    $("recordCount").textContent = "0 записа";
+    $("dailyTotal").textContent = money(0);
+    $("packages").value = "";
+    $("message").textContent = "";
+    $("activeTour").textContent = "Тур № —";
   }
 
   async function register(event) {
@@ -252,25 +332,26 @@
 
     if (busy) return;
     busy = true;
+    $("authMessage").textContent = "";
 
     try {
-      if (!crypto.subtle || !window.indexedDB) {
+      if (!window.crypto || !crypto.subtle || !window.indexedDB) {
         throw new Error("Устройството не поддържа необходимото криптиране или хранилище.");
       }
 
       const tour = $("registerTour").value.trim();
       const password = $("registerPassword").value;
-      const confirm = $("registerConfirm").value;
+      const confirmPassword = $("registerConfirm").value;
 
       if (!tour || !password) {
         throw new Error("Попълни всички полета.");
       }
 
-      if (password.length < 6) {
-        throw new Error("Паролата трябва да е поне 6 символа.");
+      if (password.length < MIN_PASSWORD) {
+        throw new Error(`Паролата трябва да е поне ${MIN_PASSWORD} символа.`);
       }
 
-      if (password !== confirm) {
+      if (password !== confirmPassword) {
         throw new Error("Паролите не съвпадат.");
       }
 
@@ -285,7 +366,7 @@
 
       const initial = await encryptPayload(key, {
         records: [],
-        standardPrice: 0.60
+        standardPrice: DEFAULT_PRICE
       });
 
       await dbPut({
@@ -301,7 +382,7 @@
       cryptoKey = key;
       profileSalt = salt;
       data = [];
-      standard = 0.60;
+      standard = DEFAULT_PRICE;
 
       $("registerForm").reset();
       showApp();
@@ -318,8 +399,13 @@
 
     if (busy) return;
     busy = true;
+    $("authMessage").textContent = "";
 
     try {
+      if (!window.crypto || !crypto.subtle || !window.indexedDB) {
+        throw new Error("Устройството не поддържа необходимото криптиране или хранилище.");
+      }
+
       const tour = $("loginTour").value.trim();
       const password = $("loginPassword").value;
 
@@ -329,10 +415,12 @@
 
       const profile = await dbGet(tour);
 
-      if (!profile || profile.version !== 3 || !profile.salt) {
-        throw new Error(
-          "Няма валиден нов профил с този тур номер. Регистрирай го отново."
-        );
+      if (!profile) {
+        throw new Error("Няма профил с този тур номер. Създай го от „Регистрация“.");
+      }
+
+      if (profile.version !== 3 || !profile.salt) {
+        throw new Error("Профилът е от неподдържана версия.");
       }
 
       const salt = base64ToBytes(profile.salt);
@@ -350,11 +438,12 @@
       cryptoKey = key;
       profileSalt = salt;
 
-      data = Array.isArray(payload.records)
-        ? payload.records
-        : [];
+      data = normalizeRecords(payload.records);
 
-      standard = Number(payload.standardPrice) || 0.60;
+      const savedPrice = Number(payload.standardPrice);
+      standard = Number.isFinite(savedPrice) && savedPrice > 0
+        ? savedPrice
+        : DEFAULT_PRICE;
 
       $("loginForm").reset();
       showApp();
@@ -371,46 +460,40 @@
     cryptoKey = null;
     profileSalt = null;
     data = [];
-    standard = 0.60;
+    standard = DEFAULT_PRICE;
 
+    clearScreenData();
+    $("printArea").innerHTML = "";
     showAuth("login");
+  }
+
+  // ==========================================
+  // TABS
+  // ==========================================
+
+  function selectTab(name) {
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.classList.toggle("active", tab.dataset.view === name);
+    });
+
+    document.querySelectorAll(".view").forEach(view => {
+      view.classList.toggle("active", view.id === name);
+    });
   }
 
   // ==========================================
   // CALCULATIONS
   // ==========================================
 
+  function currentPriceInput() {
+    const value = parseNum($("price").value);
+    // Празно или невалидно поле → стандартната цена; 0 е разрешена цена.
+    return Number.isFinite(value) && value >= 0 ? value : standard;
+  }
+
   function calculate() {
-    const packages = Math.max(
-      0,
-      Number($("packages").value) || 0
-    );
-
-    const price = Math.max(
-      0,
-      Number($("price").value) || standard
-    );
-
-    const total = packages * price;
-
-    $("dailyTotal").textContent = money(total);
-  }
-
-  function money(value) {
-    return new Intl.NumberFormat("de-DE", {
-      style: "currency",
-      currency: "EUR"
-    }).format(Number(value) || 0);
-  }
-
-  function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    })[char]);
+    const packages = Math.max(0, parseNum($("packages").value) || 0);
+    $("dailyTotal").textContent = money(round2(packages * currentPriceInput()));
   }
 
   // ==========================================
@@ -425,25 +508,36 @@
 
     try {
       const date = $("date").value;
-      const packages = Math.max(0, Number($("packages").value) || 0);
-      const price = Math.max(0, Number($("price").value) || standard);
+      const packages = Math.round(Math.max(0, parseNum($("packages").value) || 0));
+      const price = currentPriceInput();
 
       if (!date) {
         throw new Error("Избери дата.");
       }
 
-      if (!Number.isFinite(packages) || packages <= 0) {
-        throw new Error("Въведи валиден брой пратки.");
+      if (packages <= 0) {
+        throw new Error("Въведи валиден брой пакети.");
       }
 
       const existingIndex = data.findIndex(item => item.date === date);
 
+      if (existingIndex >= 0) {
+        const ok = confirm(
+          `Вече има отчет за ${date} (${data[existingIndex].packages} пакета). Да го заменя ли?`
+        );
+
+        if (!ok) {
+          busy = false;
+          return;
+        }
+      }
+
       const record = {
-        id: existingIndex >= 0 ? data[existingIndex].id : Date.now(),
+        id: existingIndex >= 0 ? data[existingIndex].id : newId(),
         date,
         packages,
         price,
-        total: packages * price
+        total: round2(packages * price)
       };
 
       if (existingIndex >= 0) {
@@ -494,23 +588,26 @@
       data = previous;
       alert("Грешка при изтриване: " + error.message);
       renderRecords();
+      stats();
     } finally {
       busy = false;
     }
   }
 
   async function editRecord(id) {
+    if (busy) return;
+
     const record = data.find(item => String(item.id) === String(id));
     if (!record) return;
 
-    const packages = prompt("Брой пратки:", record.packages);
-    if (packages === null) return;
+    const packagesText = prompt("Брой пакети:", record.packages);
+    if (packagesText === null) return;
 
-    const price = prompt("Цена за пратка (€):", record.price);
-    if (price === null) return;
+    const priceText = prompt("Цена за пакет (€):", String(record.price).replace(".", ","));
+    if (priceText === null) return;
 
-    const count = Number(packages);
-    const unitPrice = Number(price);
+    const count = parseNum(packagesText);
+    const unitPrice = parseNum(priceText);
 
     if (!Number.isFinite(count) || count < 0 ||
         !Number.isFinite(unitPrice) || unitPrice < 0) {
@@ -518,11 +615,12 @@
       return;
     }
 
+    busy = true;
     const previous = data.map(item => ({ ...item }));
 
-    record.packages = count;
+    record.packages = Math.round(count);
     record.price = unitPrice;
-    record.total = count * unitPrice;
+    record.total = round2(record.packages * unitPrice);
 
     try {
       await saveProfile();
@@ -532,6 +630,9 @@
       data = previous;
       alert("Грешка при запис: " + error.message);
       renderRecords();
+      stats();
+    } finally {
+      busy = false;
     }
   }
 
@@ -541,43 +642,36 @@
 
   function renderRecords() {
     const container = $("records");
-    if (!container) return;
 
-    const sorted = [...data].sort((a, b) =>
-      b.date.localeCompare(a.date)
-    );
+    const sorted = [...data].sort((a, b) => b.date.localeCompare(a.date));
 
-    $("recordCount").textContent = sorted.length;
+    $("recordCount").textContent = `${sorted.length} записа`;
 
     if (!sorted.length) {
-      container.innerHTML = "<p>Все още няма записани отчети.</p>";
+      container.innerHTML = '<div class="empty">Все още няма записани отчети.</div>';
       return;
     }
 
     container.innerHTML = sorted.map(record => `
-      <div class="record-row">
+      <div class="entry">
         <div>
           <strong>${escapeHTML(record.date)}</strong>
-          <div>${record.packages} пратки × ${money(record.price)}</div>
+          <small>${escapeHTML(record.packages)} пакета × ${money(record.price)}</small>
+          <div class="actions">
+            <button type="button" data-edit="${escapeHTML(record.id)}">Редакция</button>
+            <button type="button" class="danger" data-delete="${escapeHTML(record.id)}">Изтрий</button>
+          </div>
         </div>
         <strong>${money(record.total)}</strong>
-        <div class="record-actions">
-          <button type="button" data-edit="${record.id}">Редакция</button>
-          <button type="button" data-delete="${record.id}">Изтрий</button>
-        </div>
       </div>
     `).join("");
 
     container.querySelectorAll("[data-edit]").forEach(button => {
-      button.addEventListener("click", () => {
-        editRecord(button.dataset.edit);
-      });
+      button.addEventListener("click", () => editRecord(button.dataset.edit));
     });
 
     container.querySelectorAll("[data-delete]").forEach(button => {
-      button.addEventListener("click", () => {
-        deleteRecord(button.dataset.delete);
-      });
+      button.addEventListener("click", () => deleteRecord(button.dataset.delete));
     });
   }
 
@@ -585,75 +679,77 @@
   // STATISTICS
   // ==========================================
 
+  function sum(list, key) {
+    return list.reduce((total, item) => total + item[key], 0);
+  }
+
+  function rowHTML(item) {
+    return `
+      <div class="entry">
+        <div>
+          <strong>${escapeHTML(item.date)}</strong>
+          <small>${escapeHTML(item.packages)} пакета</small>
+        </div>
+        <strong>${money(item.total)}</strong>
+      </div>
+    `;
+  }
+
   function stats() {
     const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
+    const monthKey = localDate(now).slice(0, 7);
 
-    const monthRecords = data.filter(record => {
-      const date = new Date(record.date + "T12:00:00");
-      return date.getFullYear() === year && date.getMonth() === month;
-    });
-
-    const monthTotal = monthRecords.reduce((sum, item) => sum + item.total, 0);
-    const monthPackages = monthRecords.reduce((sum, item) => sum + item.packages, 0);
+    const monthRecords = data.filter(record => record.date.startsWith(monthKey));
 
     $("monthHeading").textContent = now.toLocaleDateString("bg-BG", {
       month: "long",
       year: "numeric"
     });
 
-    $("monthTotal").textContent = money(monthTotal);
-    $("monthPackages").textContent = monthPackages;
+    $("monthTotal").textContent = money(round2(sum(monthRecords, "total")));
+    $("monthPackages").textContent = sum(monthRecords, "packages");
     $("monthDays").textContent = monthRecords.length;
 
-    // Current week: Monday to Sunday
-    const monday = new Date(year, month, now.getDate());
-    const day = (monday.getDay() + 6) % 7;
-    monday.setDate(monday.getDate() - day);
-    monday.setHours(0, 0, 0, 0);
+    // Текуща седмица: понеделник – неделя (сравнение по низове YYYY-MM-DD)
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
 
-    const sunday = new Date(monday);
-    sunday.setDate(sunday.getDate() + 7);
+    const nextMonday = new Date(monday);
+    nextMonday.setDate(nextMonday.getDate() + 7);
 
-    const weekRecords = data.filter(record => {
-      const date = new Date(record.date + "T12:00:00");
-      return date >= monday && date < sunday;
-    });
+    const startKey = localDate(monday);
+    const endKey = localDate(nextMonday);
 
-    const weekTotal = weekRecords.reduce((sum, item) => sum + item.total, 0);
-    const weekPackages = weekRecords.reduce((sum, item) => sum + item.packages, 0);
+    const weekRecords = data
+      .filter(record => record.date >= startKey && record.date < endKey)
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    $("weekTotal").textContent = money(weekTotal);
-    $("weekMeta").textContent = `${weekPackages} пратки · ${weekRecords.length} работни дни`;
+    $("weekTotal").textContent = money(round2(sum(weekRecords, "total")));
+    $("weekMeta").textContent =
+      `${sum(weekRecords, "packages")} пакета · ${weekRecords.length} работни дни`;
 
     $("weekRows").innerHTML = weekRecords.length
-      ? weekRecords.map(item => `
-          <div>${escapeHTML(item.date)} — ${money(item.total)}</div>
-        `).join("")
-      : "<p>Няма отчети за тази седмица.</p>";
+      ? weekRecords.map(rowHTML).join("")
+      : '<div class="empty">Няма отчети за тази седмица.</div>';
 
     updateSelectedMonth();
   }
 
   function updateSelectedMonth() {
     const picker = $("monthPicker");
-    if (!picker) return;
-
     const selected = picker.value || localDate().slice(0, 7);
 
-    const records = data.filter(item => item.date.startsWith(selected));
-    const total = records.reduce((sum, item) => sum + item.total, 0);
-    const packages = records.reduce((sum, item) => sum + item.packages, 0);
+    const records = data
+      .filter(item => item.date.startsWith(selected))
+      .sort((a, b) => b.date.localeCompare(a.date));
 
-    $("chosenTotal").textContent = money(total);
-    $("chosenMeta").textContent = `${packages} пратки · ${records.length} работни дни`;
+    $("chosenTotal").textContent = money(round2(sum(records, "total")));
+    $("chosenMeta").textContent =
+      `${sum(records, "packages")} пакета · ${records.length} работни дни`;
 
     $("monthRows").innerHTML = records.length
-      ? records.sort((a, b) => b.date.localeCompare(a.date)).map(item => `
-          <div>${escapeHTML(item.date)} — ${item.packages} пратки — ${money(item.total)}</div>
-        `).join("")
-      : "<p>Няма отчети за избрания месец.</p>";
+      ? records.map(rowHTML).join("")
+      : '<div class="empty">Няма отчети за избрания месец.</div>';
   }
 
   // ==========================================
@@ -663,23 +759,28 @@
   async function savePrice() {
     if (busy) return;
 
-    const value = Number($("defaultPrice").value);
+    const value = parseNum($("defaultPrice").value);
 
     if (!Number.isFinite(value) || value <= 0) {
       alert("Въведи валидна цена.");
       return;
     }
 
+    busy = true;
     const previous = standard;
     standard = value;
 
     try {
       await saveProfile();
       $("price").value = standard.toFixed(2);
+      $("defaultPrice").value = standard.toFixed(2);
+      calculate();
       alert("Цената е запазена.");
     } catch (error) {
       standard = previous;
       alert("Грешка при запис: " + error.message);
+    } finally {
+      busy = false;
     }
   }
 
@@ -687,21 +788,24 @@
   // CSV EXPORT
   // ==========================================
 
-  function exportCSV() {
-    const header = ["Дата", "Пратки", "Цена", "Общо"];
-    const lines = [header.join(";")];
+  const csvNumber = value => Number(value).toFixed(2).replace(".", ",");
 
-    data.forEach(item => {
-      lines.push([
-        item.date,
-        item.packages,
-        item.price.toFixed(2),
-        item.total.toFixed(2)
-      ].join(";"));
-    });
+  function exportCSV() {
+    const lines = [["Дата", "Пакети", "Цена", "Общо"].join(";")];
+
+    [...data]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .forEach(item => {
+        lines.push([
+          item.date,
+          item.packages,
+          csvNumber(item.price),
+          csvNumber(item.total)
+        ].join(";"));
+      });
 
     downloadFile(
-      "\uFEFF" + lines.join("\n"),
+      "\uFEFF" + lines.join("\r\n"),
       `courier-${activeTour}.csv`,
       "text/csv;charset=utf-8"
     );
@@ -728,31 +832,58 @@
   }
 
   async function restoreJSON(event) {
-    const file = event.target.files && event.target.files[0];
+    const input = event.target;
+    const file = input.files && input.files[0];
     if (!file) return;
+
+    if (busy) {
+      input.value = "";
+      return;
+    }
+
+    busy = true;
 
     try {
       const content = await file.text();
-      const backup = JSON.parse(content);
+
+      let backup;
+      try {
+        backup = JSON.parse(content);
+      } catch {
+        throw new Error("Файлът не е валиден JSON.");
+      }
 
       if (!backup || !Array.isArray(backup.records)) {
         throw new Error("Невалиден архив.");
       }
 
-      if (backup.tour && backup.tour !== activeTour) {
+      if (backup.tour && String(backup.tour) !== String(activeTour)) {
         throw new Error("Архивът е от друг тур номер.");
       }
 
-      if (!confirm("Възстановяването ще замени текущите отчети. Продължаваме ли?")) {
-        event.target.value = "";
-        return;
+      const restored = normalizeRecords(backup.records);
+
+      if (backup.records.length && !restored.length) {
+        throw new Error("В архива няма валидни отчети.");
       }
+
+      const skipped = backup.records.length - restored.length;
+
+      const ok = confirm(
+        `Ще бъдат възстановени ${restored.length} отчета` +
+        (skipped > 0 ? ` (${skipped} невалидни/дублирани са пропуснати)` : "") +
+        ". Текущите отчети ще бъдат заменени. Продължаваме ли?"
+      );
+
+      if (!ok) return;
 
       const previousData = data;
       const previousPrice = standard;
 
-      data = backup.records;
-      standard = Number(backup.standardPrice) || 0.60;
+      data = restored;
+
+      const price = Number(backup.standardPrice);
+      standard = Number.isFinite(price) && price > 0 ? price : DEFAULT_PRICE;
 
       try {
         await saveProfile();
@@ -762,19 +893,24 @@
         throw error;
       }
 
+      $("defaultPrice").value = standard.toFixed(2);
+      $("price").value = standard.toFixed(2);
+
       renderRecords();
       stats();
+      calculate();
       alert("Архивът е възстановен успешно.");
 
     } catch (error) {
       alert("Грешка: " + error.message);
     } finally {
-      event.target.value = "";
+      input.value = "";
+      busy = false;
     }
   }
 
   // ==========================================
-  // PDF / PRINT
+  // PDF / PRINT (в същата страница)
   // ==========================================
 
   function exportPDF() {
@@ -783,54 +919,33 @@
       .map(item => `
         <tr>
           <td>${escapeHTML(item.date)}</td>
-          <td>${item.packages}</td>
+          <td>${escapeHTML(item.packages)}</td>
           <td>${money(item.price)}</td>
           <td>${money(item.total)}</td>
         </tr>
       `).join("");
 
-    const total = data.reduce((sum, item) => sum + item.total, 0);
+    const total = round2(sum(data, "total"));
 
-    const printWindow = window.open("", "_blank");
+    $("printArea").innerHTML = `
+      <h1>Courier Tracker</h1>
+      <p>Тур номер: ${escapeHTML(activeTour)}</p>
+      <table>
+        <thead>
+          <tr><th>Дата</th><th>Пакети</th><th>Цена</th><th>Общо</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="total">Общо: ${money(total)}</div>
+    `;
 
-    if (!printWindow) {
-      alert("Разреши отварянето на прозорци, за да създадеш PDF.");
-      return;
-    }
+    const cleanup = () => {
+      $("printArea").innerHTML = "";
+      window.removeEventListener("afterprint", cleanup);
+    };
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html lang="bg">
-      <head>
-        <meta charset="UTF-8">
-        <title>Courier Tracker</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 25px; color: #222; }
-          h1 { margin-bottom: 5px; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          th, td { border: 1px solid #ccc; padding: 9px; text-align: left; }
-          th { background: #eee; }
-          .total { margin-top: 20px; font-size: 20px; font-weight: bold; }
-        </style>
-      </head>
-      <body>
-        <h1>Courier Tracker</h1>
-        <p>Тур номер: ${escapeHTML(activeTour)}</p>
-        <table>
-          <thead>
-            <tr><th>Дата</th><th>Пратки</th><th>Цена</th><th>Общо</th></tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="total">Общо: ${money(total)}</div>
-        <script>
-          window.onload = () => window.print();
-        <\/script>
-      </body>
-      </html>
-    `);
-
-    printWindow.document.close();
+    window.addEventListener("afterprint", cleanup);
+    window.print();
   }
 
   // ==========================================
@@ -862,6 +977,10 @@
   $("registerForm").addEventListener("submit", register);
 
   $("logout").addEventListener("click", logout);
+
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => selectTab(tab.dataset.view));
+  });
 
   $("packages").addEventListener("input", calculate);
   $("price").addEventListener("input", calculate);

@@ -1,19 +1,20 @@
-
 <!doctype html>
 <html lang="bg">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07172e">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Courier Tracker">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Courier Tracker 2.0</title>
+<title>Courier Tracker 3.0</title>
 
 <style>
 :root{
+ color-scheme:dark;
  --bg:#06152b;
  --card:#102a4a;
  --panel:#0b203b;
@@ -26,20 +27,22 @@
  --red:#ff6679;
 }
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 body{
  margin:0;
  background:radial-gradient(ellipse at top,#12345b 0%,var(--bg) 58%);
+ background-attachment:fixed;
  color:var(--text);
  font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
  padding:env(safe-area-inset-top) 15px calc(22px + env(safe-area-inset-bottom));
  min-height:100vh;
+ min-height:100dvh;
 }
 button,input{font:inherit}
 main{max-width:620px;margin:auto}
-#appShell{display:none}
-body.authenticated #appShell{display:block}
 #authScreen{
  min-height:90vh;
+ min-height:90dvh;
  display:flex;
  align-items:center;
  justify-content:center;
@@ -70,15 +73,8 @@ body.authenticated #appShell{display:block}
  background:#0a1c33;color:var(--muted);
  border:1px solid var(--line);border-radius:11px;padding:12px;
 }
-.auth-tab.active{
- color:white;background:#087bea;border-color:#087bea;
-}
-.auth-form{display:none}
-.auth-form.active{display:block}
-label{
- display:block;font-size:13px;color:var(--muted);
- margin:13px 0 6px
-}
+.auth-tab.active{color:white;background:#087bea;border-color:#087bea}
+label{display:block;font-size:13px;color:var(--muted);margin:13px 0 6px}
 input{
  width:100%;padding:14px;
  border-radius:12px;border:1px solid var(--line);
@@ -91,23 +87,16 @@ button{
  font-weight:700;font-size:14px;color:white;
  background:#183653;cursor:pointer;
 }
+button:disabled{opacity:.6;cursor:default}
 button.primary{
  background:linear-gradient(100deg,#087bea,#00bdce);
  color:#001a32;width:100%;margin-top:17px;
 }
 button:active{transform:scale(.99)}
-.auth-message{
- min-height:20px;margin-top:12px;
- color:var(--red);font-size:13px;line-height:1.4
-}
-.auth-note{
- font-size:11px;color:var(--muted);
- text-align:center;line-height:1.5;margin-top:18px
-}
-.top{
- display:flex;justify-content:space-between;
- align-items:center;padding:20px 2px;
-}
+.auth-message{min-height:20px;margin-top:12px;color:var(--red);font-size:13px;line-height:1.4}
+.auth-note{font-size:11px;color:var(--muted);text-align:center;line-height:1.5;margin-top:18px}
+.auth-warn{font-size:12px;color:#ffd38a;line-height:1.5;margin:14px 0 0}
+.top{display:flex;justify-content:space-between;align-items:center;padding:20px 2px}
 .eyebrow{font-size:10px;letter-spacing:1.5px;color:var(--muted)}
 h1{font-size:25px;margin:5px 0}
 .logo{
@@ -136,17 +125,12 @@ h1{font-size:25px;margin:5px 0}
 .calc{
  background:#082039;border:1px solid #087bea;
  border-radius:12px;padding:13px;font-size:20px;
- font-weight:750;margin-top:6px;min-height:48px;color:var(--accent)
+ font-weight:750;margin-top:0;min-height:48px;color:var(--accent)
 }
+.lbl{display:block;font-size:13px;color:var(--muted);margin:13px 0 6px}
 button.danger{color:#ffb4b4}
-.tabs{
- display:flex;border-bottom:1px solid var(--line);
- gap:2px;margin-top:18px;overflow-x:auto
-}
-.tab{
- flex:1;min-width:65px;background:transparent;
- color:var(--muted);border-radius:0;padding:13px 3px 11px;
-}
+.tabs{display:flex;border-bottom:1px solid var(--line);gap:2px;margin-top:18px;overflow-x:auto}
+.tab{flex:1;min-width:65px;background:transparent;color:var(--muted);border-radius:0;padding:13px 3px 11px}
 .tab.active{color:var(--accent);border-bottom:2px solid var(--accent)}
 .view{display:none}
 .view.active{display:block}
@@ -157,13 +141,27 @@ button.danger{color:#ffb4b4}
 }
 .entry:last-child{border:0}
 .entry small{display:block;color:var(--muted);margin-top:4px}
-.entry strong{white-space:nowrap;color:var(--green)}
+.entry > strong{white-space:nowrap;color:var(--green)}
 .actions{display:flex;gap:5px;margin-top:7px}
 .actions button{padding:7px 9px;font-size:12px}
 .empty{text-align:center;color:var(--muted);padding:22px 5px;font-size:14px}
 .hint{font-size:12px;line-height:1.5;color:var(--muted)}
 .msg{font-size:13px;color:var(--green);min-height:18px;margin-top:8px}
 .logout{background:#3a2332;color:#ffb4c0;border:1px solid #704052}
+.full{width:100%;margin-top:8px}
+
+/* Печат: показва се само #printArea */
+#printArea{display:none}
+@media print{
+ body{background:#fff !important;color:#000;padding:0;min-height:0}
+ body > *:not(#printArea){display:none !important}
+ #printArea{display:block !important;color:#000;background:#fff;font-family:Arial,sans-serif;padding:20px}
+ #printArea h1{margin:0 0 5px}
+ #printArea table{width:100%;border-collapse:collapse;margin-top:20px}
+ #printArea th,#printArea td{border:1px solid #ccc;padding:9px;text-align:left}
+ #printArea th{background:#eee}
+ #printArea .total{margin-top:20px;font-size:20px;font-weight:bold}
+}
 @media(max-width:380px){
  .big{font-size:32px}
  .tab{font-size:12px}
@@ -174,7 +172,7 @@ button.danger{color:#ffb4b4}
 
 <body>
 
-<!-- LOGIN / REGISTRATION -->
+<!-- ВХОД / РЕГИСТРАЦИЯ -->
 <section id="authScreen">
  <div class="auth-card">
   <div class="brand">
@@ -188,7 +186,7 @@ button.danger{color:#ffb4b4}
    <button class="auth-tab" id="registerTab" type="button">Регистрация</button>
   </div>
 
-  <form id="loginForm" class="auth-form active">
+  <form id="loginForm">
    <label for="loginTour">Тур номер</label>
    <input id="loginTour" type="text" inputmode="numeric"
     autocomplete="username" placeholder="Въведи своя тур номер" required>
@@ -200,7 +198,7 @@ button.danger{color:#ffb4b4}
    <button class="primary" type="submit">ВЛЕЗ В ПРОФИЛА</button>
   </form>
 
-  <form id="registerForm" class="auth-form">
+  <form id="registerForm" hidden>
    <label for="registerTour">Тур номер</label>
    <input id="registerTour" type="text" inputmode="numeric"
     autocomplete="username" placeholder="Например 242" required>
@@ -213,20 +211,25 @@ button.danger{color:#ffb4b4}
    <input id="registerConfirm" type="password"
     autocomplete="new-password" placeholder="Повтори паролата" required>
 
+   <p class="auth-warn">
+    ⚠️ Данните са криптирани с паролата ти. Ако я забравиш, не могат да бъдат
+    възстановени.
+   </p>
+
    <button class="primary" type="submit">СЪЗДАЙ ПРОФИЛ</button>
   </form>
 
   <div class="auth-message" id="authMessage" aria-live="polite"></div>
 
   <p class="auth-note">
-   Личните отчети се съхраняват на устройството.
+   Личните отчети се съхраняват криптирани на устройството.
    Запази резервно копие, за да не загубиш данните си.
   </p>
  </div>
 </section>
 
-<!-- MAIN APPLICATION -->
-<main id="appShell">
+<!-- ОСНОВНО ПРИЛОЖЕНИЕ -->
+<main id="appShell" hidden>
 
 <header class="top">
  <div>
@@ -269,7 +272,7 @@ button.danger{color:#ffb4b4}
     inputmode="decimal" value="0.60">
   </div>
   <div>
-   <label>Дневен приход</label>
+   <span class="lbl">Дневен приход</span>
    <div class="calc" id="dailyTotal">0,00 €</div>
   </div>
  </div>
@@ -319,31 +322,36 @@ button.danger{color:#ffb4b4}
  <div class="card">
   <b>Стандартна цена</b>
   <label for="defaultPrice">Цена на пакет (€)</label>
-  <input id="defaultPrice" type="number" min="0" step="0.01" value="0.60">
+  <input id="defaultPrice" type="number" min="0" step="0.01"
+   inputmode="decimal" value="0.60">
   <button class="primary" id="savePrice" type="button">Запази стандартната цена</button>
  </div>
 
  <div class="card">
   <b>Експорт и архив</b>
-  <p class="hint">CSV файлът се отваря в Excel. PDF се създава чрез менюто за печат.</p>
-  <button id="csv" style="width:100%;margin-top:8px" type="button">↓ Експорт за Excel (CSV)</button>
-  <button id="pdf" style="width:100%;margin-top:8px" type="button">↓ Създай PDF / Печат</button>
-  <button id="backup" style="width:100%;margin-top:8px" type="button">↓ Архив на данните (JSON)</button>
+  <p class="hint">CSV файлът се отваря в Excel. PDF се създава чрез менюто за печат.
+   JSON архивът <b>не е криптиран</b> — пази го на сигурно място.</p>
+  <button id="csv" class="full" type="button">↓ Експорт за Excel (CSV)</button>
+  <button id="pdf" class="full" type="button">↓ Създай PDF / Печат</button>
+  <button id="backup" class="full" type="button">↓ Архив на данните (JSON)</button>
   <label for="restore">Възстанови архив (JSON)</label>
   <input id="restore" type="file" accept=".json,application/json">
  </div>
 
  <div class="card">
   <b>Данни на устройството</b>
-  <p class="hint">Отчетите се пазят локално в браузъра на този iPhone. Прави периодични резервни копия.</p>
+  <p class="hint">Отчетите се пазят криптирани в браузъра на това устройство.
+   Прави периодични резервни копия. Забравена парола = загубени данни.</p>
  </div>
 </section>
 
 <p class="hint" style="text-align:center;margin:20px 4px">
- Courier Tracker · 0,60 € за пакет · Версия 2.0
+ Courier Tracker · Версия 3.0
 </p>
 
 </main>
+
+<div id="printArea"></div>
 
 <script src="app.js"></script>
 </body>

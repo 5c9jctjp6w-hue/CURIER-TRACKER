@@ -1,50 +1,350 @@
+
 <!doctype html>
 <html lang="bg">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111827">
+<meta name="theme-color" content="#07172e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Courier Tracker">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Courier Tracker</title>
+<title>Courier Tracker 2.0</title>
+
 <style>
-:root{color-scheme:dark;--bg:#0b1220;--card:#151f30;--panel:#202c40;--line:#304057;--text:#f4f7fb;--muted:#a9b5c7;--accent:#2878e8;--green:#32c48d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(22px + env(safe-area-inset-bottom))}
-main{max-width:620px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:18px 2px}.eyebrow{font-size:11px;letter-spacing:1.2px;color:var(--muted)}h1{font-size:25px;margin:5px 0}.logo{font-size:25px;background:#1e3a5f;padding:12px;border-radius:15px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}.muted{color:var(--muted)}.big{font-size:38px;font-weight:800;letter-spacing:-1px;margin:8px 0 15px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:var(--panel);padding:13px;border-radius:13px}.stat b{display:block;font-size:23px;margin-bottom:3px}.stat span{font-size:12px;color:var(--muted)}
-label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}input{width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0e1929;color:var(--text);font-size:17px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.calc{background:var(--panel);border-radius:11px;padding:13px;font-size:20px;font-weight:750;margin-top:6px;min-height:48px}
-button{border:0;border-radius:11px;padding:13px 14px;font-weight:700;font-size:14px;color:var(--text);background:var(--panel)}button.primary{background:var(--accent);width:100%;margin-top:14px}button.danger{color:#ffb4b4}.tabs{display:flex;border-bottom:1px solid var(--line);gap:2px;margin-top:18px}.tab{flex:1;background:transparent;color:var(--muted);border-radius:0;padding:13px 3px 11px}.tab.active{color:var(--text);border-bottom:2px solid #65a4ff}.view{display:none}.view.active{display:block}
-.entry{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}.entry:last-child{border:0}.entry small{display:block;color:var(--muted);margin-top:4px}.entry strong{white-space:nowrap}.actions{display:flex;gap:5px;margin-top:7px}.actions button{padding:7px 9px;font-size:12px}.empty{text-align:center;color:var(--muted);padding:22px 5px;font-size:14px}.hint{font-size:12px;line-height:1.5;color:var(--muted)}.msg{font-size:13px;color:var(--green);min-height:18px;margin-top:8px}
+:root{
+ --bg:#06152b;
+ --card:#102a4a;
+ --panel:#0b203b;
+ --line:#24476c;
+ --text:#f4f8ff;
+ --muted:#a9c2df;
+ --accent:#00c9dc;
+ --blue:#087bea;
+ --green:#21d6a0;
+ --red:#ff6679;
+}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:radial-gradient(ellipse at top,#12345b 0%,var(--bg) 58%);
+ color:var(--text);
+ font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ padding:env(safe-area-inset-top) 15px calc(22px + env(safe-area-inset-bottom));
+ min-height:100vh;
+}
+button,input{font:inherit}
+main{max-width:620px;margin:auto}
+#appShell{display:none}
+body.authenticated #appShell{display:block}
+#authScreen{
+ min-height:90vh;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+}
+.auth-card{
+ width:100%;
+ max-width:430px;
+ background:linear-gradient(145deg,#15385f,#0b203b);
+ border:1px solid #28547d;
+ border-radius:25px;
+ padding:25px 21px;
+ box-shadow:0 20px 60px #0007;
+}
+.brand{text-align:center;margin-bottom:25px}
+.brand-icon{
+ width:76px;height:76px;
+ margin:auto;
+ display:grid;place-items:center;
+ border-radius:23px;
+ background:linear-gradient(145deg,#00d9e8,#087bea);
+ font-size:38px;
+ box-shadow:0 8px 30px #00c9dc55;
+}
+.brand h1{font-size:27px;margin:15px 0 5px}
+.brand p{color:var(--muted);margin:0;font-size:13px}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}
+.auth-tab{
+ background:#0a1c33;color:var(--muted);
+ border:1px solid var(--line);border-radius:11px;padding:12px;
+}
+.auth-tab.active{
+ color:white;background:#087bea;border-color:#087bea;
+}
+.auth-form{display:none}
+.auth-form.active{display:block}
+label{
+ display:block;font-size:13px;color:var(--muted);
+ margin:13px 0 6px
+}
+input{
+ width:100%;padding:14px;
+ border-radius:12px;border:1px solid var(--line);
+ background:#081a31;color:white;font-size:16px;
+ outline:none;
+}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 2px #00c9dc22}
+button{
+ border:0;border-radius:12px;padding:13px 14px;
+ font-weight:700;font-size:14px;color:white;
+ background:#183653;cursor:pointer;
+}
+button.primary{
+ background:linear-gradient(100deg,#087bea,#00bdce);
+ color:#001a32;width:100%;margin-top:17px;
+}
+button:active{transform:scale(.99)}
+.auth-message{
+ min-height:20px;margin-top:12px;
+ color:var(--red);font-size:13px;line-height:1.4
+}
+.auth-note{
+ font-size:11px;color:var(--muted);
+ text-align:center;line-height:1.5;margin-top:18px
+}
+.top{
+ display:flex;justify-content:space-between;
+ align-items:center;padding:20px 2px;
+}
+.eyebrow{font-size:10px;letter-spacing:1.5px;color:var(--muted)}
+h1{font-size:25px;margin:5px 0}
+.logo{
+ font-size:27px;background:linear-gradient(145deg,#00c9dc,#087bea);
+ padding:12px;border-radius:16px;
+}
+.profile{
+ display:flex;align-items:center;justify-content:space-between;
+ background:#102a4a;border:1px solid var(--line);
+ border-radius:13px;padding:11px 14px;margin-bottom:12px;
+}
+.profile small{color:var(--muted)}
+.card{
+ background:linear-gradient(145deg,#12345a,#0d2340);
+ border:1px solid var(--line);
+ border-radius:19px;padding:16px;margin:12px 0;
+ box-shadow:0 8px 25px #0002;
+}
+.muted{color:var(--muted)}
+.big{font-size:37px;font-weight:850;letter-spacing:-1px;margin:9px 0 16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#0b203b;padding:14px;border-radius:13px;border:1px solid #1e4267}
+.stat b{display:block;font-size:23px;margin-bottom:3px}
+.stat span{font-size:12px;color:var(--muted)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.calc{
+ background:#082039;border:1px solid #087bea;
+ border-radius:12px;padding:13px;font-size:20px;
+ font-weight:750;margin-top:6px;min-height:48px;color:var(--accent)
+}
+button.danger{color:#ffb4b4}
+.tabs{
+ display:flex;border-bottom:1px solid var(--line);
+ gap:2px;margin-top:18px;overflow-x:auto
+}
+.tab{
+ flex:1;min-width:65px;background:transparent;
+ color:var(--muted);border-radius:0;padding:13px 3px 11px;
+}
+.tab.active{color:var(--accent);border-bottom:2px solid var(--accent)}
+.view{display:none}
+.view.active{display:block}
+.entry{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:10px;padding:13px 0;
+ border-bottom:1px solid var(--line)
+}
+.entry:last-child{border:0}
+.entry small{display:block;color:var(--muted);margin-top:4px}
+.entry strong{white-space:nowrap;color:var(--green)}
+.actions{display:flex;gap:5px;margin-top:7px}
+.actions button{padding:7px 9px;font-size:12px}
+.empty{text-align:center;color:var(--muted);padding:22px 5px;font-size:14px}
+.hint{font-size:12px;line-height:1.5;color:var(--muted)}
+.msg{font-size:13px;color:var(--green);min-height:18px;margin-top:8px}
+.logout{background:#3a2332;color:#ffb4c0;border:1px solid #704052}
+@media(max-width:380px){
+ .big{font-size:32px}
+ .tab{font-size:12px}
+ .row{gap:7px}
+}
 </style>
 </head>
+
 <body>
-<main>
-<header class="top"><div><div class="eyebrow">ТВОЯТА КУРИЕРСКА СТАТИСТИКА</div><h1>Courier Tracker</h1></div><div class="logo">📦</div></header>
-<section class="card">
-<div class="muted" id="monthHeading">Този месец</div><div class="big" id="monthTotal">0,00 €</div>
-<div class="grid"><div class="stat"><b id="monthPackages">0</b><span>Пакета този месец</span></div><div class="stat"><b id="monthDays">0</b><span>Работни дни</span></div></div>
+
+<!-- LOGIN / REGISTRATION -->
+<section id="authScreen">
+ <div class="auth-card">
+  <div class="brand">
+   <div class="brand-icon">🚚</div>
+   <h1>Courier Tracker</h1>
+   <p>ТВОЯТА КУРИЕРСКА СТАТИСТИКА</p>
+  </div>
+
+  <div class="auth-tabs">
+   <button class="auth-tab active" id="loginTab" type="button">Вход</button>
+   <button class="auth-tab" id="registerTab" type="button">Регистрация</button>
+  </div>
+
+  <form id="loginForm" class="auth-form active">
+   <label for="loginTour">Тур номер</label>
+   <input id="loginTour" type="text" inputmode="numeric"
+    autocomplete="username" placeholder="Въведи своя тур номер" required>
+
+   <label for="loginPassword">Парола</label>
+   <input id="loginPassword" type="password"
+    autocomplete="current-password" placeholder="Въведи паролата" required>
+
+   <button class="primary" type="submit">ВЛЕЗ В ПРОФИЛА</button>
+  </form>
+
+  <form id="registerForm" class="auth-form">
+   <label for="registerTour">Тур номер</label>
+   <input id="registerTour" type="text" inputmode="numeric"
+    autocomplete="username" placeholder="Например 242" required>
+
+   <label for="registerPassword">Създай парола</label>
+   <input id="registerPassword" type="password"
+    autocomplete="new-password" placeholder="Минимум 8 символа" required>
+
+   <label for="registerConfirm">Повтори паролата</label>
+   <input id="registerConfirm" type="password"
+    autocomplete="new-password" placeholder="Повтори паролата" required>
+
+   <button class="primary" type="submit">СЪЗДАЙ ПРОФИЛ</button>
+  </form>
+
+  <div class="auth-message" id="authMessage" aria-live="polite"></div>
+
+  <p class="auth-note">
+   Личните отчети се съхраняват на устройството.
+   Запази резервно копие, за да не загубиш данните си.
+  </p>
+ </div>
 </section>
+
+<!-- MAIN APPLICATION -->
+<main id="appShell">
+
+<header class="top">
+ <div>
+  <div class="eyebrow">ТВОЯТА КУРИЕРСКА СТАТИСТИКА</div>
+  <h1>Courier Tracker</h1>
+ </div>
+ <div class="logo">📦</div>
+</header>
+
+<div class="profile">
+ <div>
+  <small>Активен профил</small>
+  <div><strong id="activeTour">Тур № —</strong></div>
+ </div>
+ <button class="logout" id="logout" type="button">Изход</button>
+</div>
+
 <section class="card">
-<strong>＋ Добави дневен отчет</strong>
-<label for="date">Дата</label><input id="date" type="date">
-<label for="packages">Брой доставени пакети</label><input id="packages" type="number" min="0" step="1" inputmode="numeric" placeholder="Например: 85">
-<div class="row"><div><label for="price">Цена на пакет (€)</label><input id="price" type="number" min="0" step="0.01" inputmode="decimal" value="0.60"></div><div><label>Дневен приход</label><div class="calc" id="dailyTotal">0,00 €</div></div></div>
-<button class="primary" id="save">Запази дневния отчет</button><div class="msg" id="message" aria-live="polite"></div>
+ <div class="muted" id="monthHeading">Този месец</div>
+ <div class="big" id="monthTotal">0,00 €</div>
+ <div class="grid">
+  <div class="stat"><b id="monthPackages">0</b><span>Пакета този месец</span></div>
+  <div class="stat"><b id="monthDays">0</b><span>Работни дни</span></div>
+ </div>
 </section>
-<nav class="tabs"><button class="tab active" data-view="history">История</button><button class="tab" data-view="week">Седмица</button><button class="tab" data-view="month">Месец</button><button class="tab" data-view="settings">Настройки</button></nav>
-<section class="view active" id="history"><div class="card"><div style="display:flex;justify-content:space-between"><b>История по дати</b><span class="muted" id="recordCount">0 записа</span></div><div id="records"></div></div></section>
-<section class="view" id="week"><div class="card"><b>Текуща седмица</b><div class="big" id="weekTotal">0,00 €</div><div class="muted" id="weekMeta"></div><div id="weekRows"></div></div></section>
-<section class="view" id="month"><div class="card"><b>Месечна статистика</b><label for="monthPicker">Избери месец</label><input id="monthPicker" type="month"><div class="big" id="chosenTotal">0,00 €</div><div class="muted" id="chosenMeta"></div><div id="monthRows"></div></div></section>
+
+<section class="card">
+ <strong>＋ Добави дневен отчет</strong>
+ <label for="date">Дата</label>
+ <input id="date" type="date">
+
+ <label for="packages">Брой доставени пакети</label>
+ <input id="packages" type="number" min="0" step="1"
+  inputmode="numeric" placeholder="Например: 85">
+
+ <div class="row">
+  <div>
+   <label for="price">Цена на пакет (€)</label>
+   <input id="price" type="number" min="0" step="0.01"
+    inputmode="decimal" value="0.60">
+  </div>
+  <div>
+   <label>Дневен приход</label>
+   <div class="calc" id="dailyTotal">0,00 €</div>
+  </div>
+ </div>
+
+ <button class="primary" id="save" type="button">Запази дневния отчет</button>
+ <div class="msg" id="message" aria-live="polite"></div>
+</section>
+
+<nav class="tabs">
+ <button class="tab active" data-view="history" type="button">История</button>
+ <button class="tab" data-view="week" type="button">Седмица</button>
+ <button class="tab" data-view="month" type="button">Месец</button>
+ <button class="tab" data-view="settings" type="button">Настройки</button>
+</nav>
+
+<section class="view active" id="history">
+ <div class="card">
+  <div style="display:flex;justify-content:space-between">
+   <b>История по дати</b>
+   <span class="muted" id="recordCount">0 записа</span>
+  </div>
+  <div id="records"></div>
+ </div>
+</section>
+
+<section class="view" id="week">
+ <div class="card">
+  <b>Текуща седмица</b>
+  <div class="big" id="weekTotal">0,00 €</div>
+  <div class="muted" id="weekMeta"></div>
+  <div id="weekRows"></div>
+ </div>
+</section>
+
+<section class="view" id="month">
+ <div class="card">
+  <b>Месечна статистика</b>
+  <label for="monthPicker">Избери месец</label>
+  <input id="monthPicker" type="month">
+  <div class="big" id="chosenTotal">0,00 €</div>
+  <div class="muted" id="chosenMeta"></div>
+  <div id="monthRows"></div>
+ </div>
+</section>
+
 <section class="view" id="settings">
-<div class="card"><b>Стандартна цена</b><label for="defaultPrice">Цена на пакет (€)</label><input id="defaultPrice" type="number" min="0" step="0.01" value="0.60"><button class="primary" id="savePrice">Запази стандартната цена</button></div>
-<div class="card"><b>Експорт и архив</b><p class="hint">CSV файлът се отваря в Excel. PDF се създава чрез менюто за печат на телефона.</p><button id="csv" style="width:100%;margin-top:8px">↓ Експорт за Excel (CSV)</button><button id="pdf" style="width:100%;margin-top:8px">↓ Създай PDF / Печат</button><button id="backup" style="width:100%;margin-top:8px">↓ Архив на данните (JSON)</button><label for="restore">Възстанови архив (JSON)</label><input id="restore" type="file" accept=".json,application/json"></div>
-<div class="card"><b>Данни на устройството</b><p class="hint">Отчетите се пазят локално в браузъра на този iPhone. Експортирай JSON архива периодично, за да имаш резервно копие.</p></div>
+ <div class="card">
+  <b>Стандартна цена</b>
+  <label for="defaultPrice">Цена на пакет (€)</label>
+  <input id="defaultPrice" type="number" min="0" step="0.01" value="0.60">
+  <button class="primary" id="savePrice" type="button">Запази стандартната цена</button>
+ </div>
+
+ <div class="card">
+  <b>Експорт и архив</b>
+  <p class="hint">CSV файлът се отваря в Excel. PDF се създава чрез менюто за печат.</p>
+  <button id="csv" style="width:100%;margin-top:8px" type="button">↓ Експорт за Excel (CSV)</button>
+  <button id="pdf" style="width:100%;margin-top:8px" type="button">↓ Създай PDF / Печат</button>
+  <button id="backup" style="width:100%;margin-top:8px" type="button">↓ Архив на данните (JSON)</button>
+  <label for="restore">Възстанови архив (JSON)</label>
+  <input id="restore" type="file" accept=".json,application/json">
+ </div>
+
+ <div class="card">
+  <b>Данни на устройството</b>
+  <p class="hint">Отчетите се пазят локално в браузъра на този iPhone. Прави периодични резервни копия.</p>
+ </div>
 </section>
-<p class="hint" style="text-align:center;margin:20px 4px">Courier Tracker · 0,60 € за пакет · Версия 1.1</p>
+
+<p class="hint" style="text-align:center;margin:20px 4px">
+ Courier Tracker · 0,60 € за пакет · Версия 2.0
+</p>
+
 </main>
+
 <script src="app.js"></script>
-</body></html>
+</body>
+</html>

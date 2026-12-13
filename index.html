@@ -47,10 +47,10 @@ main{max-width:620px;margin:auto}
  align-items:center;
  justify-content:center;
 }
-.auth-wrap{width:100%;max-width:430px}
+.auth-wrap{width:100%;max-width:430px;position:relative;z-index:1}
 .auth-card{
  width:100%;
- background:linear-gradient(145deg,#15385f,#0b203b);
+ background:linear-gradient(145deg,rgba(21,56,95,.42),rgba(11,32,59,.42));
  border:1px solid #28547d;
  border-radius:25px;
  padding:25px 21px;
@@ -102,6 +102,34 @@ button:active{transform:scale(.99)}
 .auth-version{
  text-align:center;font-size:12px;color:var(--muted);
  margin:16px 0 0;letter-spacing:.3px;
+}
+/* Анимиран фон на екрана за вход (само transform/opacity) */
+.route-anim{
+ position:absolute;left:50%;top:50%;
+ width:min(200vw,1100px);aspect-ratio:1/1;
+ transform:translate(-50%,-50%);
+}
+.route-anim svg{display:block;width:100%;height:100%}
+.auth-bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.orb{
+ position:absolute;border-radius:50%;
+ background:radial-gradient(circle,var(--c) 0%,transparent 68%);
+ opacity:.55;will-change:transform;
+ animation:drift var(--t) ease-in-out infinite alternate;
+}
+.orb.o1{--c:#00c9dc55;--t:16s;width:60vmax;height:60vmax;left:-25vmax;top:-20vmax}
+.orb.o2{--c:#087bea55;--t:21s;width:55vmax;height:55vmax;right:-25vmax;bottom:-18vmax;animation-delay:-6s}
+.orb.o3{--c:#21d6a033;--t:25s;width:38vmax;height:38vmax;left:30%;top:40%;animation-delay:-11s}
+@keyframes drift{
+ 0%{transform:translate3d(0,0,0) scale(1)}
+ 100%{transform:translate3d(9vmax,7vmax,0) scale(1.18)}
+}
+@media (prefers-reduced-motion:reduce){
+ .orb{animation:none}
+}
+.auth-author{
+ text-align:center;font-size:12px;font-weight:700;color:var(--muted);
+ margin:6px 0 0;letter-spacing:2px;
 }
 .top{display:flex;justify-content:space-between;align-items:center;padding:20px 2px}
 .eyebrow{font-size:10px;letter-spacing:1.5px;color:var(--muted)}
@@ -181,6 +209,12 @@ button.danger{color:#ffb4b4}
 
 <!-- ВХОД / РЕГИСТРАЦИЯ -->
 <section id="authScreen">
+ <div class="auth-bg" aria-hidden="true">
+  <span class="orb o1"></span>
+  <span class="orb o2"></span>
+  <span class="orb o3"></span>
+  <div class="route-anim" id="routeAnim"></div>
+ </div>
  <div class="auth-wrap">
   <div class="auth-card">
 
@@ -240,6 +274,7 @@ button.danger{color:#ffb4b4}
   </div>
 
   <p class="auth-version" id="authVersion"></p>
+  <p class="auth-author">KIRIL GEORGIEV</p>
  </div>
 </section>
 
@@ -374,6 +409,25 @@ button.danger{color:#ffb4b4}
 
 <div id="printArea"></div>
 
+<script src="lottie_svg.min.js"></script>
+<script>
+(function(){
+  var box=document.getElementById("routeAnim"),screen=document.getElementById("authScreen");
+  if(!box||!window.lottie||!screen)return;
+  var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var anim=lottie.loadAnimation({
+    container:box,renderer:"svg",loop:true,autoplay:!reduce,
+    path:"Finding_Route.json",
+    rendererSettings:{preserveAspectRatio:"xMidYMid meet"}
+  });
+  if(reduce)anim.addEventListener("DOMLoaded",function(){anim.goToAndStop(300,true)});
+  // Пауза, когато екранът за вход е скрит (след влизане)
+  new MutationObserver(function(){
+    if(reduce)return;
+    screen.hidden?anim.pause():anim.play();
+  }).observe(screen,{attributes:true,attributeFilter:["hidden"]});
+})();
+</script>
 <script src="app.js"></script>
 </body>
 </html>

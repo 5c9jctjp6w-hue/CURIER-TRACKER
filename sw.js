@@ -1,5 +1,5 @@
 
-const CACHE = "package-count-v3";
+const CACHE = "package-count-v4";
 
 const FILES = [
   "./",
@@ -7,7 +7,9 @@ const FILES = [
   "./app.js",
   "./manifest.json",
   "./icon-192.png",
-  "./icon-512.png"
+  "./icon-512.png",
+  "./lottie_svg.min.js",
+  "./Finding_Route.json"
 ];
 
 self.addEventListener("install", event => {
